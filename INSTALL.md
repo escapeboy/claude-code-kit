@@ -121,7 +121,7 @@ Then register them in `~/.claude/settings.json` by **appending** to `hooks.PreTo
                                 { "type": "command", "command": "$HOME/.claude/hooks/shell-habits.py", "timeout": 5 } ] }
 ```
 
-`shell-habits.py` refuses `cd X && cmd` and standalone `grep`/`rg` — mention that before installing; some users won't want it. `check-package-latest.sh` (Bash) and `session-start-memory-load.sh` (SessionStart) are optional; the latter needs the user's own path mapping, so skip it unless they want to edit it. Run the hook tests after copying.
+`shell-habits.py` refuses `cd X && cmd` and standalone `grep`/`rg` — mention that before installing; some users won't want it. `verify-claims.py` (`Stop`, optional) sends Claude back once when a reply admits it did not check something; it costs an extra turn on those replies, so ask first ([details](01-global-optimization/hooks/README.md#verify-claims-check-instead-of-admitting)). `check-package-latest.sh` (Bash) and `session-start-memory-load.sh` (SessionStart) are optional; the latter needs the user's own path mapping, so skip it unless they want to edit it. Run the hook tests after copying.
 
 ### Slash commands → `~/.claude/commands/`
 

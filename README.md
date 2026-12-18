@@ -244,7 +244,7 @@ The agent inspects your environment, proposes a selection (starter, code intelli
   - `block-interactive-sudo.py` — refuses sudo that would hang on a password prompt
   - `tests/` — two-sided matrices (must-block AND must-pass) · `WHY.md` — the failure behind each hook
   - README with `settings.json` wiring and the PreToolUse hook contract
-  - Productivity hooks (package-version checker, session-start memory loader, shell-habits) live in [01-global-optimization/hooks/](01-global-optimization/hooks/)
+  - Productivity hooks (package-version checker, session-start memory loader, shell-habits, verify-claims) live in [01-global-optimization/hooks/](01-global-optimization/hooks/)
 
 **Use when**: Team environments, production codebases, regulated industries, before adding new MCP servers
 **Benefit**: Prevent data exfiltration, block destructive operations, audit MCP supply chain
@@ -639,12 +639,15 @@ These prompts are project-agnostic and can be freely adapted for your team's nee
 
 **Created**: 2026-01-04
 **Last Updated**: 2026-12-18
-**Version**: 1.35.2
+**Version**: 1.36.0
 **Compatibility**: Claude Code v2.1.32+, Claude API (Fable 5: `claude-fable-5`, Opus 4.8: `claude-opus-4-8`, Opus 4.7: `claude-opus-4-7`, Sonnet 5: `claude-sonnet-5`, Haiku 4.5: `claude-haiku-4-5`)
 
 ---
 
 ## 📝 Version History
+
+### v1.36.0 (2026-12-18)
+**Added**: `verify-claims.py`, a Stop hook that sends Claude back once when a reply admits it did not check something ("I didn't check", "I assume"), so it runs the check instead of leaving it to you. Automated runs are only logged. English and Bulgarian patterns, two-sided tests.
 
 ### v1.35.2 (2026-12-18)
 **Fixed**: `spend-ledger` mod 0.2.0: each turn appends one line instead of re-reading every session of the month (39 s per turn at about 7,500 sessions, now about 10 ms). `scripts/migrate-store.py` carries the old history over.

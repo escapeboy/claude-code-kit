@@ -12,7 +12,7 @@ Battle-tested PreToolUse hooks that enforce the production safety rules from [gu
 | [tests/](tests/) | — | Two-sided test matrices (see below). |
 | [WHY.md](WHY.md) | — | Template: one line per hook naming the failure behind it and when it can go. |
 
-Productivity (non-security) hooks — including `shell-habits.py` — live in [`01-global-optimization/hooks/`](../../01-global-optimization/hooks/).
+Productivity (non-security) hooks — including `shell-habits.py` and `verify-claims.py` — live in [`01-global-optimization/hooks/`](../../01-global-optimization/hooks/).
 
 > **Upgrading from the `.sh` versions (≤ v1.26.x):** they matched substrings and were wrong in both directions. `dangerous-actions-blocker.sh` blocked only one spelling of `rm -rf /` and refused the harmless `rm -rf /tmp/scratch`. `pre-commit-secrets.sh` never matched a private key (`grep -E` read the leading `-----` as options) and skipped every file whose *path* contained `md`, `txt` or `example` — so `cmd/server.go` was never scanned. Replace them and update the `settings.json` paths.
 

@@ -15,7 +15,7 @@ Start with [INSTALL.md](https://github.com/escapeboy/claude-code-kit/blob/master
 - [Mods marketplace](https://github.com/escapeboy/claude-code-kit/tree/master/17-mods/marketplace): `ai-prompts-mods`, 13 Claude Code mods (≥ 2.1.287) with tests; `company-hq` adds an optional local read-only dashboard for `/company` runs (python3 ≥ 3.9) and `sprint-orchestrate` keeps a `## Tasks` checklist it reads
 - [Subagents](https://github.com/escapeboy/claude-code-kit/tree/master/10-subagents/examples): 8 agent definitions → `~/.claude/agents/`
 - [Security hooks](https://github.com/escapeboy/claude-code-kit/tree/master/13-security-hardening/hooks): PreToolUse guards with tests
-- [Productivity hooks](https://github.com/escapeboy/claude-code-kit/tree/master/01-global-optimization/hooks): shell-habits, package-version check, memory load
+- [Productivity hooks](https://github.com/escapeboy/claude-code-kit/tree/master/01-global-optimization/hooks): shell-habits, verify-claims (check instead of admitting), package-version check, memory load
 - [Slash commands](https://github.com/escapeboy/claude-code-kit/tree/master/07-custom-commands): debug, deploy, i18n, perf, qa, refactor, retro, seo, content-review
 - [Global rules](https://github.com/escapeboy/claude-code-kit/tree/master/01-global-optimization/system-prompts): sections to merge into `~/.claude/CLAUDE.md`
 
