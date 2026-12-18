@@ -30,6 +30,7 @@ Fails open: on any error the turn ends normally.
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -37,31 +38,41 @@ LOG = os.environ.get("CLAUDE_VERIFY_CLAIMS_LOG") or os.path.expanduser(
     "~/.claude/hooks/verify-claims.log.jsonl")
 TAIL = 2 * 1024 * 1024
 
+BG_FILLER = r"(?:(?:го|я|ги|още|все още|лично|сам|изрично|реално) ){0,3}"
+BG_CHECK = r"(?:провер|потвърд|проверява|тества|пробва)"
 ADMISSION = re.compile(
     r"\bI(?: have|'ve)? ?(?:haven't|have not|didn't|did not|not)(?: \w+ly| yet)? "
     r"(?:verif(?:y|ied)|check(?:ed)?|test(?:ed)?|confirm(?:ed)?)\b"
-    r"|\bI(?: assume|'m assuming| am assuming)\b"
+    r"|(?<!should )(?<!can )(?<!if )\bI(?: assume|'m assuming| am assuming)\b"
     r"|\bI can (?:check|verify|confirm)\b[^.\n]{0,60}\bif you(?:'d)? (?:want|like)\b"
-    r"|\bне (?:(?:съм|сме|го|я|ги) ){0,2}"
-    r"(?:провер|потвърд|тества|пробва)(?:их|ихме|ил|ила|или|х|хме|л|ла|ли)\b"
+    r"|\bif you(?:'d)? (?:want|like),? I can (?:check|verify|confirm)\b"
+    r"|\b(?:do you )?want me to (?:check|verify|confirm)\b"
+    r"|\bне " + BG_FILLER + r"(?:съм|сме) " + BG_FILLER + BG_CHECK + r"(?:ил|ила|или|л|ла|ли)\b"
+    r"|\bне " + BG_FILLER + BG_CHECK + r"(?:их|ихме|х|хме)\b"
     r"|\bпредполагам(?:е)?\b"
     r"|\bмога да (?:(?:го|я|ги) )?проверя\b[^.\n]{0,60}\bако (?:искаш|искате|кажеш)\b"
-    r"|\bако (?:искаш|искате),? (?:мога да|ще) (?:(?:го|я|ги) )?проверя\b",
+    r"|\bако (?:искаш|искате),? (?:мога да|ще) (?:(?:го|я|ги) )?проверя\b"
+    r"|\b(?:искаш|искате) ли да (?:(?:го|я|ги) )?проверя\b"
+    r"|\bда (?:(?:го|я|ги) )?проверя ли\b",
     re.IGNORECASE)
-NEGATED = re.compile(r"\b(?:не|няма|без|вместо|преди)(?: да)?(?: само)?(?: (?:го|я|ги))? предполагам(?:е)?\b", re.IGNORECASE)
+NEGATED = re.compile(
+    r"\b(?:не|няма|без|вместо|преди)(?: (?:бива|искам|трябва|мога))?(?: да)?(?: само)?"
+    r"(?: (?:го|я|ги))? предполагам(?:е)?\b", re.IGNORECASE)
 DONE = re.compile(
-    r"\b(?:done|fixed|works|working now|готово|готова|поправих|поправено|оправих|оправено|работи)\b",
+    r"(?<!not )(?<!не )\b(?:done|fixed|works|working now|готово|готова|поправих|поправено|оправих|оправено|работи)\b",
     re.IGNORECASE)
 
+# Fences only at line start; a `"` after a digit is an inch mark, not an opening quote.
 NOT_PROSE = re.compile(
-    r"```.*?(?:```|\Z)|`[^`\n]*`|^[ \t]*>.*$"
-    r"|„[^“”\"\n]{0,400}[“”\"]|“[^”\n]{0,400}”|«[^»\n]{0,400}»|\"[^\"\n]{0,400}\"",
+    r"^[ \t]*```.*?(?:^[ \t]*```|\Z)|`[^`\n]*`|^[ \t]*>[^\n]*"
+    r"|„[^“”\"\n]{0,400}[“”\"]|“[^”\n]{0,400}”|«[^»\n]{0,400}»|(?<!\d)\"[^\"\n]{0,400}\"",
     re.DOTALL | re.MULTILINE)
 
 EDIT_TOOL = re.compile(
     r"^(?:Edit|Write|MultiEdit|NotebookEdit)$"
     r"|__(?:replace_\w+|insert_(?:after|before)_symbol|rename_symbol|create_text_file)$")
 NOT_A_CHECK = re.compile(r"^(?:Read|Grep|Glob|Todo\w+|Task\w*|ToolSearch|Skill|AskUserQuestion)$")
+GIT_ONLY = re.compile(r"^\s*git [^&;|\n]*$")
 DOCS = re.compile(r"\.(?:md|mdx|txt|rst)$", re.IGNORECASE)
 
 FEEDBACK = (
@@ -94,13 +105,36 @@ def find_admission(message):
     return excerpt(message, match) if match else None
 
 
+def ancestors(pid):
+    """Command lines of `pid` and its parents, nearest first."""
+    for _ in range(8):
+        out = subprocess.run(["ps", "-o", "ppid=,args=", "-p", str(pid)],
+                             capture_output=True, text=True, timeout=2).stdout.split(None, 1)
+        if len(out) < 2:
+            return
+        yield out[1].strip()
+        pid = out[0]
+
+
+def remote_control(commands):
+    """Is the nearest `claude` process a Remote Control child?"""
+    for command in commands:
+        program = command.split(None, 1)[0]
+        if os.path.basename(program) == "claude" or "/claude/versions/" in program:
+            return " --sdk-url " in command
+    return False
+
+
 def mode(env):
     """'person' when someone is in the conversation, else 'automated'."""
-    # Remote Control children run as `--print`, so they look headless by entrypoint.
-    if env.get("CLAUDE_CODE_BRIDGE_SESSION_ID") or env.get("CLAUDE_CODE_ENVIRONMENT_KIND") == "bridge":
-        return "person"
     entry = env.get("CLAUDE_CODE_ENTRYPOINT", "")
-    return "automated" if not entry or entry.startswith("sdk") else "person"
+    if entry and not entry.startswith("sdk"):
+        return "person"
+    # A Remote Control child also reports `sdk-cli`. Its env marker is inherited by any
+    # `claude -p` started inside it, so the process tree decides.
+    if env.get("CLAUDE_CODE_ENVIRONMENT_KIND") == "bridge" and remote_control(ancestors(os.getppid())):
+        return "person"
+    return "automated"
 
 
 def records(path, start=None):
@@ -144,7 +178,7 @@ def unchecked_edit(calls):
             path = str(args.get("file_path") or args.get("relative_path") or args.get("notebook_path") or "")
             if not DOCS.search(path):
                 edited = path or name
-        elif NOT_A_CHECK.match(name) or (name == "Bash" and str(args.get("command", "")).lstrip().startswith("git ")):
+        elif NOT_A_CHECK.match(name) or (name == "Bash" and GIT_ONLY.match(str(args.get("command", "")))):
             continue
         else:
             edited = None
@@ -153,7 +187,7 @@ def unchecked_edit(calls):
 
 def log(data, **fields):
     entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "session": data.get("session_id"),
-             "cwd": data.get("cwd"), **fields}
+             "prompt": data.get("prompt_id"), "cwd": data.get("cwd"), **fields}
     fd = os.open(LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -187,16 +221,16 @@ def main():
 
     if data.get("stop_hook_active"):
         previous = last_entry(data.get("session_id"))
-        if previous and previous.get("action") == "returned":
+        if previous and previous.get("action") == "returned" and previous.get("prompt") == data.get("prompt_id"):
             used = [name for name, _ in tool_calls(records(transcript, previous.get("offset", 0)))]
             log(data, rule="admission", action="followup", mode=who, tools=used,
                 still_admits=bool(find_admission(message)))
-        return
+            return
 
     quote = find_admission(message)
     if quote:
         waiting = bool(data.get("background_tasks"))
-        send = who == "person" and not waiting and switch != "log"
+        send = who == "person" and not waiting and switch != "log" and not data.get("stop_hook_active")
         offset = os.path.getsize(transcript) if os.path.exists(transcript) else 0
         # Log first: if the log cannot be written there is no return, so no untracked ones.
         log(data, rule="admission", action="returned" if send else "logged", mode=who,

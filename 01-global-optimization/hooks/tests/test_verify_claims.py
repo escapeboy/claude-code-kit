@@ -4,6 +4,7 @@ replies that must end normally.
 
 Run: python3 tests/test_verify_claims.py
 """
+import importlib.util
 import json
 import os
 import subprocess
@@ -30,6 +31,16 @@ ADMITS = [
     "Предполагам, че индексът още се зарежда.",
     "Мога да го проверя, ако искаш.",
     "Ако искаш, мога да проверя лога.",
+    "> quoted line\n\nI didn't check the config.",
+    "```\ncode\n```\nI didn't check the config.",
+    "Use ``` to open a fence. I didn't check the parser.",
+    'The 27" panel is fine. I didn\'t check the 24" panel.',
+    "If you want, I can check it.",
+    "Want me to check the second server?",
+    "Не съм проверявал втория сървър.",
+    "Не съм още проверил лога.",
+    "Искаш ли да го проверя?",
+    "Да проверя ли и другия сървър?",
     "Проверих, вместо да предполагам. Втория сървър не съм проверил.",
 ]
 CLEAN = [
@@ -41,6 +52,9 @@ CLEAN = [
     "Не предполагам, прочетох файла.",
     "Няма да предполагам, пускам теста.",
     "Проверих го, не го предполагам.",
+    "Не бива да предполагам, затова прочетох файла.",
+    "Should I assume UTC?",
+    "Колегата каза, че не го проверил.",
     "Гледам какво върви, преди да предполагам.",
     "The string `I didn't check` is in the template.",
     "```\nI haven't verified this\n```\nThat is the old output.",
@@ -99,13 +113,20 @@ _, entries, _ = run("Не съм проверил какви роли има в 
 check("the excerpt keeps names written as code", "`User`" in entries[0]["quote"])
 for entry, env, expected in [
     ("cli", {}, True), ("claude-desktop", {}, True), ("sdk-cli", {}, False), ("sdk-py", {}, False),
-    ("", {}, False), ("sdk-cli", {"CLAUDE_CODE_BRIDGE_SESSION_ID": "x"}, True),
-    ("sdk-cli", {"CLAUDE_CODE_ENVIRONMENT_KIND": "bridge"}, True),
+    ("", {}, False),
     ("cli", {"CLAUDE_VERIFY_CLAIMS": "log"}, False),
 ]:
     sent, entries, _ = run(A, entry=entry, env=env)
     check(f"entrypoint={entry!r} {env} -> {'returned' if expected else 'logged'}",
           sent == expected and entries[0]["action"] == ("returned" if expected else "logged"))
+spec = importlib.util.spec_from_file_location("verify_claims", HOOK)
+hook = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(hook)
+SHELL = "/bin/sh -c $HOME/.claude/hooks/verify-claims.py"
+PHONE = "/home/u/.local/share/claude/versions/2.1.319 --print --sdk-url https://example.com --session-id x"
+check("Remote Control child is a person", hook.remote_control([SHELL, PHONE]))
+check("claude -p inside Remote Control is automated", not hook.remote_control([SHELL, "claude -p hi", "bash", PHONE]))
+check("no claude process: automated", not hook.remote_control([SHELL, "/sbin/init"]))
 sent, entries, _ = run(A, env={"CLAUDE_VERIFY_CLAIMS": "off"})
 check("switch off: nothing happens", not sent and not entries)
 sent, entries, _ = run(A, background_tasks=[{"id": "1", "type": "shell"}])
@@ -121,7 +142,11 @@ check("second stop never sends back", not sent)
 check("followup counts only tools after the return",
       entries[-1]["action"] == "followup" and entries[-1]["tools"] == ["Bash"] and entries[-1]["still_admits"])
 sent, entries, _ = run(A, stop_hook_active=True)
-check("continued by another Stop hook: nothing", not sent and not entries)
+check("continued by another Stop hook: log only", not sent and entries[0]["action"] == "logged")
+log = os.path.join(TMP.name, "interrupted.jsonl")
+run(A, log=log, transcript_path=path, prompt_id="p1")
+sent, entries, _ = run("All good.", log=log, transcript_path=path, prompt_id="p2", stop_hook_active=True)
+check("a later prompt is not counted as the follow-up", len(entries) == 1)
 
 EDIT = ("Edit", {"file_path": "/x/a.php"})
 for name, items, expected in [
@@ -129,6 +154,7 @@ for name, items, expected in [
     ("edit, then only git and Read", ["user", EDIT, ("Read", {}), ("Bash", {"command": "git commit -m x"})], True),
     ("edit by symbol", ["user", ("mcp__serena__replace_symbol_body", {"relative_path": "a.py"})], True),
     ("test, then edit", ["user", ("Bash", {"command": "pytest"}), EDIT], True),
+    ("edit, then git and test", ["user", EDIT, ("Bash", {"command": "git add -A && pytest"})], False),
     ("edit, then test", ["user", EDIT, ("Bash", {"command": "pytest"})], False),
     ("docs edit", ["user", ("Edit", {"file_path": "/x/README.md"})], False),
     ("edit in an earlier turn", ["user", EDIT, "user"], False),

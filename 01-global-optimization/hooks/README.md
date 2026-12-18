@@ -74,7 +74,7 @@ Register in `~/.claude/settings.json`:
 - **It asks for the check, not for other words.** A hook that punished the phrase would teach the model to drop the caveat, which is worse than the caveat.
 - **Narrow on purpose.** First-person admissions only. "Probably" does not count; code, quotes and "instead of assuming" are ignored. In a backtest on 30 days of one user's conversations it matched 2–3% of replies.
 - **One return per reply** (`stop_hook_active`). While a background task runs it only logs.
-- **Who gets sent back:** terminal, desktop, IDE and Remote Control sessions. Remote Control children run as `--print` and look headless, so the hook also looks at `CLAUDE_CODE_ENVIRONMENT_KIND`.
+- **Who gets sent back:** terminal, desktop, IDE and Remote Control sessions. Remote Control children run as `--print` and look headless, so for those the hook looks at the parent `claude` process; a `claude -p` started inside one still counts as automated.
 - **Second rule, log only:** "done/fixed/works" after a code edit with no tool call since that could have checked it.
 - **Switches:** `CLAUDE_VERIFY_CLAIMS=log` never sends back, `=off` disables it.
 - **Languages:** English and Bulgarian. Add yours to the three patterns at the top, plus test cases.
@@ -82,7 +82,7 @@ Register in `~/.claude/settings.json`:
 The log `~/.claude/hooks/verify-claims.log.jsonl` stays on your machine and holds short excerpts of replies. Read it after two weeks and remove the hook if fewer than half of the returns led to a check:
 
 ```bash
-jq -s 'map(select(.action=="followup")) | {returns: length, checked: (map(select(.tools|length>0))|length)}' ~/.claude/hooks/verify-claims.log.jsonl
+jq -s '{returns: (map(select(.action=="returned"))|length), checked: (map(select(.action=="followup" and (.tools|length>0)))|length)}' ~/.claude/hooks/verify-claims.log.jsonl
 ```
 
 Tests: `python3 tests/test_verify_claims.py`. Why it exists and when to remove it: [WHY.md](../../13-security-hardening/hooks/WHY.md).
