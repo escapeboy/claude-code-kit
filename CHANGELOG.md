@@ -4,6 +4,21 @@ All notable changes to this library are documented here.
 
 ---
 
+## [1.35.2] — 2026-12-18
+
+### Fixed
+
+- **`spend-ledger` no longer slows down every turn on machines with many sessions** (mod 0.2.0). 0.1.0 kept one store key per session and re-read all of the month's keys after each turn: 39 s per turn at about 7,500 headless sessions, now about 10 ms. The plugin store is also capped at 4 MiB, after which 0.1.0 would have stopped recording. Each turn now appends one line to `~/.claude/spend-ledger/log/<YYYY-MM-DD>.jsonl`, and `<YYYY-MM>.json` is rebuilt at most every 30 minutes.
+
+### Added
+
+- `spend-ledger/scripts/migrate-store.py` carries the 0.1.0 history over. Update the mod, restart open sessions, then run it once; a re-run is safe.
+- Mod tests: a turn reads nothing from earlier sessions with 10,000 rows on disk, and a line cut short is skipped.
+
+### Updated
+
+- `17-mods/guide.md`: new ledger files and the upgrade step.
+
 ## [1.35.1] — 2026-10-09
 
 ### Changed
