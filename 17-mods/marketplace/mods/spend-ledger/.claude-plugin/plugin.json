@@ -1,6 +1,6 @@
 {
   "name": "spend-ledger",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Per-project token and cost ledger per machine; /spend; monthly note in Svod, with other machines pulled over ssh.",
   "author": {
     "name": "escapeboy"

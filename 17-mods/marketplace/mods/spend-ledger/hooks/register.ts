@@ -1,12 +1,16 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 // Per-project spend, for a monthly "did the improvements pay off" review. Each
-// machine keeps its own ledger and exports ~/.claude/spend-ledger/<YYYY-MM>.json;
-// the machine with the Svod MCP connected pulls the others' files over ssh
+// turn appends one line to ~/.claude/spend-ledger/log/<YYYY-MM-DD>.jsonl, and the
+// month's sum is exported to ~/.claude/spend-ledger/<YYYY-MM>.json at most every
+// EXPORT_EVERY_MS. Up to 0.1.0 each session had a $.store key and every turn re-read
+// them all: 39 s a turn at 7 500 headless sessions, with the store capped at 4 MiB.
+// The machine with the Svod MCP connected pulls the others' files over ssh
 // (option remote_hosts) and writes one note per month.
 
 const cfg = { remotes: [] as string[], server: 'svod', vault: 'personal', dir: 'engineering/claude-spend' }
 const SYNC_EVERY_MS = 6 * 60 * 60_000
+const EXPORT_EVERY_MS = 30 * 60_000
 
 export type Row = { turns: number; input: number; output: number; cacheRead: number; cacheWrite: number; usd: number }
 export type Agg = Record<string, Row> // key: `${day}|${project}|${model}`
@@ -62,11 +66,46 @@ export const note = (month: string, exports: Export[]): string => {
 const monthOf = (ms: number) => new Date(ms).toISOString().slice(0, 7)
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
+export const line = (key: string, row: Row): string => `${JSON.stringify([key, row])}\n`
+
+// A line cut short by a crash or a full disk is skipped, not fatal.
+export const parse = (text: string): Agg[] => {
+  const out: Agg[] = []
+  for (const l of text.split('\n')) {
+    if (!l) continue
+    try {
+      const [key, row] = JSON.parse(l) as [string, Row]
+      out.push({ [key]: row })
+    } catch {
+      continue
+    }
+  }
+  return out
+}
+
+const ledgerDir = async ($: EngineInterface) => `${(await $.env.get('HOME')) ?? ''}/.claude/spend-ledger`
+
+// `cat >>` appends in one write, so parallel sessions do not overwrite each other.
+async function append($: EngineInterface, day: string, text: string): Promise<void> {
+  const r = await $.process.run(['sh', '-c', 'mkdir -p "$1" && cat >> "$1/$2"', 'sh', `${await ledgerDir($)}/log`, `${day}.jsonl`], { stdin: text, timeoutMs: 5000 })
+  if (r.exitCode !== 0) throw new Error(`spend-ledger append: ${r.stderr.slice(0, 200)}`)
+}
+
+// The month's files: one per day, plus <YYYY-MM>-legacy.jsonl with the sums from before 0.2.0.
 async function localExport($: EngineInterface, host: string, month: string): Promise<Export> {
-  const keys = (await $.store.keys()).filter(key => key.startsWith(`m:${month}:`))
+  const dir = `${await ledgerDir($)}/log`
+  const files = (await $.fs.list(dir).catch(() => [])).filter(f => f.name.startsWith(`${month}-`) && f.name.endsWith('.jsonl'))
   const aggs: Agg[] = []
-  for (const key of keys) aggs.push(((await $.store.get(key)) as Agg | undefined) ?? {})
+  for (const f of files) aggs.push(merge(parse(await $.fs.read(`${dir}/${f.name}`))))
   return { host, month, updated: new Date(await $.clock.now()).toISOString().slice(0, 16).replace('T', ' '), agg: merge(aggs) }
+}
+
+async function exportIfStale($: EngineInterface, host: string, now: number): Promise<void> {
+  const month = monthOf(now)
+  const path = `${await ledgerDir($)}/${month}.json`
+  const last = (await $.fs.stat(path).catch(() => undefined))?.mtimeMs ?? 0
+  if (now - last < EXPORT_EVERY_MS) return
+  await $.fs.write(path, JSON.stringify(await localExport($, host, month)))
 }
 
 async function svodCall($: EngineInterface, tool: string, args: Record<string, unknown>): Promise<Record<string, unknown> | undefined> {
@@ -99,14 +138,12 @@ export const register: Register = (on, options) => {
   cfg.vault = String(options.svod_vault ?? cfg.vault)
   cfg.dir = String(options.note_dir ?? cfg.dir)
   let host = 'unknown'
-  let sessionKey = ''
   let lastUsd = 0
   let hasSvod = false
 
   on('session.start', async ($, e, next) => {
     host = (await $.process.run(['hostname', '-s'], { timeoutMs: 5000 })).stdout.trim() || 'unknown'
     const usage = await $.session.usage()
-    sessionKey = String(usage.startedAt)
     lastUsd = usage.cost?.usd ?? 0
     await $.command.register({ name: 'spend', description: 'Claude spend on this machine by project and model', argumentHint: '[day|week|month|sync]', immediate: true })
     try {
@@ -139,13 +176,9 @@ export const register: Register = (on, options) => {
     lastUsd = usd
     const home = (await $.env.get('HOME')) ?? ''
     const project = (await $.session.cwd()).replace(home, '~')
-    const month = monthOf(now)
-    const key = `m:${month}:${sessionKey}`
-    const agg = ((await $.store.get(key)) as Agg | undefined) ?? {}
-    const rk = `${dayOf(now)}|${project}|${u?.model ?? 'unknown'}`
-    agg[rk] = add(agg[rk] ?? empty(), row)
-    await $.store.set(key, agg)
-    if (home) await $.fs.write(`${home}/.claude/spend-ledger/${month}.json`, JSON.stringify(await localExport($, host, month)))
+    const day = dayOf(now)
+    await append($, day, line(`${day}|${project}|${u?.model ?? 'unknown'}`, row))
+    await exportIfStale($, host, now)
     return result
   }).catch(($, e, next) => next(e))
 

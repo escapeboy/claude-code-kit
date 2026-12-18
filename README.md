@@ -638,13 +638,16 @@ These prompts are project-agnostic and can be freely adapted for your team's nee
 ---
 
 **Created**: 2026-01-04
-**Last Updated**: 2026-10-09
-**Version**: 1.35.1
+**Last Updated**: 2026-12-18
+**Version**: 1.35.2
 **Compatibility**: Claude Code v2.1.32+, Claude API (Fable 5: `claude-fable-5`, Opus 4.8: `claude-opus-4-8`, Opus 4.7: `claude-opus-4-7`, Sonnet 5: `claude-sonnet-5`, Haiku 4.5: `claude-haiku-4-5`)
 
 ---
 
 ## 📝 Version History
+
+### v1.35.2 (2026-12-18)
+**Fixed**: `spend-ledger` mod 0.2.0: each turn appends one line instead of re-reading every session of the month (39 s per turn at about 7,500 sessions, now about 10 ms). `scripts/migrate-store.py` carries the old history over.
 
 ### v1.35.1 (2026-10-09)
 **Changed**: `/company` has no budget cap by default; `capUsd` on `open_project` is optional (company-hq mod 0.4.1). Set a cap at stop 2 when you want one.
