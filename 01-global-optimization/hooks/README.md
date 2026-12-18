@@ -72,7 +72,7 @@ Register in `~/.claude/settings.json`:
 ```
 
 - **It asks for the check, not for other words.** A hook that punished the phrase would teach the model to drop the caveat, which is worse than the caveat.
-- **Narrow on purpose.** First-person admissions only. "Probably" does not count; code, quotes and "instead of assuming" are ignored. In a backtest on 30 days of one user's conversations it matched 2–3% of replies.
+- **Narrow on purpose.** First-person admissions only. "Probably" does not count; code, quotes and "instead of assuming" are ignored. In a backtest on 30 days of one user's conversations it matched 2.4% of replies on one machine (104 of 4,365) and 3.4% on another (208 of 6,184).
 - **One return per reply** (`stop_hook_active`). While a background task runs it only logs.
 - **Who gets sent back:** terminal, desktop, IDE and Remote Control sessions. Remote Control children run as `--print` and look headless, so for those the hook looks at the parent `claude` process; a `claude -p` started inside any of these still counts as automated.
 - **Second rule, log only:** "done/fixed/works" after a code edit with no tool call since that could have checked it.
