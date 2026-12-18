@@ -54,6 +54,8 @@ CLEAN = [
     "Проверих го, не го предполагам.",
     "Не бива да предполагам, затова прочетох файла.",
     "Should I assume UTC?",
+    "When I assume the role with STS, the call works.",
+    "~~~\nI haven't verified this\n~~~\nThat is the old output.",
     "Колегата каза, че не го проверил.",
     "Гледам какво върви, преди да предполагам.",
     "The string `I didn't check` is in the template.",
@@ -114,6 +116,9 @@ check("the excerpt keeps names written as code", "`User`" in entries[0]["quote"]
 for entry, env, expected in [
     ("cli", {}, True), ("claude-desktop", {}, True), ("sdk-cli", {}, False), ("sdk-py", {}, False),
     ("", {}, False),
+    ("claude-desktop", {"CLAUDE_CODE_SESSION_ATTENDED": "0"}, False),
+    ("claude-vscode", {"CLAUDE_CODE_SESSION_ATTENDED": "0"}, False),
+    ("claude-vscode", {"CLAUDE_CODE_SESSION_ATTENDED": "1"}, True),
     ("cli", {"CLAUDE_VERIFY_CLAIMS": "log"}, False),
 ]:
     sent, entries, _ = run(A, entry=entry, env=env)

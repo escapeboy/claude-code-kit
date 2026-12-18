@@ -43,7 +43,7 @@ BG_CHECK = r"(?:провер|потвърд|проверява|тества|пр
 ADMISSION = re.compile(
     r"\bI(?: have|'ve)? ?(?:haven't|have not|didn't|did not|not)(?: \w+ly| yet)? "
     r"(?:verif(?:y|ied)|check(?:ed)?|test(?:ed)?|confirm(?:ed)?)\b"
-    r"|(?<!should )(?<!can )(?<!if )\bI(?: assume|'m assuming| am assuming)\b"
+    r"|(?<!should )(?<!can )(?<!if )(?<!when )\bI(?: assume|'m assuming| am assuming)\b"
     r"|\bI can (?:check|verify|confirm)\b[^.\n]{0,60}\bif you(?:'d)? (?:want|like)\b"
     r"|\bif you(?:'d)? (?:want|like),? I can (?:check|verify|confirm)\b"
     r"|\b(?:do you )?want me to (?:check|verify|confirm)\b"
@@ -64,7 +64,7 @@ DONE = re.compile(
 
 # Fences only at line start; a `"` after a digit is an inch mark, not an opening quote.
 NOT_PROSE = re.compile(
-    r"^[ \t]*```.*?(?:^[ \t]*```|\Z)|`[^`\n]*`|^[ \t]*>[^\n]*"
+    r"^[ \t]*(```|~~~).*?(?:^[ \t]*\1|\Z)|`[^`\n]*`|^[ \t]*>[^\n]*"
     r"|„[^“”\"\n]{0,400}[“”\"]|“[^”\n]{0,400}”|«[^»\n]{0,400}»|(?<!\d)\"[^\"\n]{0,400}\"",
     re.DOTALL | re.MULTILINE)
 
@@ -128,8 +128,11 @@ def remote_control(commands):
 def mode(env):
     """'person' when someone is in the conversation, else 'automated'."""
     entry = env.get("CLAUDE_CODE_ENTRYPOINT", "")
-    if entry and not entry.startswith("sdk"):
+    if entry == "cli":
         return "person"
+    if entry and not entry.startswith("sdk"):
+        # Desktop, IDE. `claude -p` started from one keeps its entrypoint, but is unattended.
+        return "automated" if env.get("CLAUDE_CODE_SESSION_ATTENDED") == "0" else "person"
     # A Remote Control child also reports `sdk-cli`. Its env marker is inherited by any
     # `claude -p` started inside it, so the process tree decides.
     if env.get("CLAUDE_CODE_ENVIRONMENT_KIND") == "bridge" and remote_control(ancestors(os.getppid())):
