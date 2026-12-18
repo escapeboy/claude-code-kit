@@ -11,12 +11,13 @@ Security-focused hooks (destructive-command blocker, staged-secrets scanner) liv
 | [check-package-latest.sh](check-package-latest.sh) | `PreToolUse` (Bash) | When Claude runs `composer require` / `npm install` / `pip install` / `cargo add` / `go get`, queries the package registry (3s cap) and injects the actual latest stable version into context — so Claude pins current versions instead of stale training-data ones |
 | [session-start-memory-load.sh](session-start-memory-load.sh) | `SessionStart` | Maps the current working directory to relevant memory files and injects them into context on turn one — deterministic memory loading with zero tool calls |
 | [shell-habits.py](shell-habits.py) | `PreToolUse` (Bash) | Refuses `cd X && cmd` (use absolute paths, `git -C`, `make -C`, or a separate `cd` call — the working directory persists) and standalone `grep`/`rg` (use the Grep tool; grep inside a pipeline is allowed). Each refusal names the fix. Replaces two prose rules that a log audit showed were not followed. Tested in [`13-security-hardening/hooks/tests/test_guards.py`](../../13-security-hardening/hooks/tests/test_guards.py) |
+| [verify-claims.py](verify-claims.py) | `Stop` | When a reply admits it did not check something ("I didn't check…", "I assume…", "I can check it if you want"), sends Claude back **once** to run the read-only check or say what blocks it. Automated runs (`claude -p`, SDK) are only logged. Details [below](#verify-claims-check-instead-of-admitting) |
 
 ## Installation
 
 ```bash
 mkdir -p ~/.claude/hooks
-cp check-package-latest.sh session-start-memory-load.sh shell-habits.py ~/.claude/hooks/
+cp check-package-latest.sh session-start-memory-load.sh shell-habits.py verify-claims.py ~/.claude/hooks/
 chmod +x ~/.claude/hooks/*.sh ~/.claude/hooks/*.py
 # Edit the case blocks in session-start-memory-load.sh to map YOUR project paths
 ```
@@ -59,6 +60,32 @@ Register in `~/.claude/settings.json`:
   }
 }
 ```
+
+## verify-claims: check instead of admitting
+
+"Verify, don't assume" in `CLAUDE.md` gets you honest caveats, but many of them are one read-only command away from an answer. Register the hook under `Stop` (no matcher):
+
+```json
+"Stop": [
+  { "hooks": [ { "type": "command", "command": "$HOME/.claude/hooks/verify-claims.py", "timeout": 10 } ] }
+]
+```
+
+- **It asks for the check, not for other words.** A hook that punished the phrase would teach the model to drop the caveat, which is worse than the caveat.
+- **Narrow on purpose.** First-person admissions only. "Probably" does not count; code, quotes and "instead of assuming" are ignored. In a backtest on 30 days of one user's conversations it matched 2.4% of replies on one machine (104 of 4,365) and 3.4% on another (208 of 6,184).
+- **One return per reply** (`stop_hook_active`). While a background task runs it only logs.
+- **Who gets sent back:** terminal, desktop, IDE and Remote Control sessions. Remote Control children run as `--print` and look headless, so for those the hook looks at the parent `claude` process; a `claude -p` started inside any of these still counts as automated.
+- **Second rule, log only:** "done/fixed/works" after a code edit with no tool call since that could have checked it.
+- **Switches:** `CLAUDE_VERIFY_CLAIMS=log` never sends back, `=off` disables it.
+- **Languages:** English and Bulgarian. Add yours to the three patterns at the top, plus test cases.
+
+The log `~/.claude/hooks/verify-claims.log.jsonl` stays on your machine and holds short excerpts of replies. Read it after two weeks and remove the hook if fewer than half of the returns led to a check:
+
+```bash
+jq -s '{returns: (map(select(.action=="returned"))|length), checked: (map(select(.action=="followup" and (.tools|length>0)))|length)}' ~/.claude/hooks/verify-claims.log.jsonl
+```
+
+Tests: `python3 tests/test_verify_claims.py`. Why it exists and when to remove it: [WHY.md](../../13-security-hardening/hooks/WHY.md).
 
 ## Design rules learned in production
 

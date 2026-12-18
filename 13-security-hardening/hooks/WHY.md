@@ -10,3 +10,4 @@ One line per hook: the failure it answers, and when it can go. Controls usually 
 | pre-commit-secrets.py | Secrets committed to git; the shell predecessor never matched private keys and skipped whole directories. | A server-side secret scanner covers every repo. |
 | shell-habits.py | `cd X &&` prefixes and grep-via-Bash wasted calls (39% of Bash calls in one log audit) despite a prose rule. | Transcripts show neither habit for a month with no denies. |
 | check-package-latest.sh (reports only) | Pinning stale package versions from training-data memory. | The model checks registries on its own. |
+| [verify-claims.py](../../01-global-optimization/hooks/README.md#verify-claims-check-instead-of-admitting) (Stop, one return) | Replies ended with "I didn't check X" although X was one read-only command away; the prose rule "verify, don't assume" did not stop it. | Its log shows fewer than half of the returns led to a check, or no returns for a month. |

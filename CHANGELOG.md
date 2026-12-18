@@ -4,6 +4,17 @@ All notable changes to this library are documented here.
 
 ---
 
+## [1.36.0] — 2026-12-18
+
+### Added
+
+- **`verify-claims.py`, a `Stop` hook** in `01-global-optimization/hooks/`. When a reply admits it did not check something ("I didn't check", "I assume", "I can check it if you want"), Claude is sent back once to run the read-only check, or to say what blocks it. It never asks for a rewording. Automated runs (`claude -p`, SDK) and replies given while a background task runs are only logged. "Done/fixed/works" after a code edit with no check since is logged too, never sent back. English and Bulgarian patterns.
+- `01-global-optimization/hooks/tests/test_verify_claims.py`: replies that must be sent back and replies that must pass, session types, follow-up log, broken input.
+
+### Updated
+
+- `01-global-optimization/hooks/README.md`, `13-security-hardening/hooks/` (`README.md`, `WHY.md`), `INSTALL.md`, `llms.txt`, `README.md`: the new hook, its switches and how to judge it after two weeks.
+
 ## [1.35.2] — 2026-12-18
 
 ### Fixed
